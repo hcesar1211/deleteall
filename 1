@@ -1,0 +1,83 @@
+#this   script frame was copied and then tailored for my personal uses if you have a lot of groups 500+ it would be good to add time to take account for errors and request time
+import time
+from telethon.errors import FloodWaitError
+from telethon.sync import TelegramClient
+from telethon.tl.functions.messages import GetDialogsRequest
+from telethon.tl.types import InputPeerEmpty
+
+# API credentials from https://my.telegram.org/apps
+api_id = 23
+api_hash = '2f'
+phone = '+79073'
+client = TelegramClient(phone, api_id, api_hash)
+
+client.connect()
+if not client.is_user_authorized():
+    client.send_code_request(phone)
+    client.sign_in(phone, input('Enter the code: '))  # Enter the login code sent to your telegram 
+
+chats = []
+last_date = None
+chunk_size = 200
+
+result = client(GetDialogsRequest(
+    offset_date=last_date,
+    offset_id=0,
+    offset_peer=InputPeerEmpty(),
+    limit=chunk_size,
+    hash=0
+))
+chats.extend(result.chats)
+
+# Replace with the exact 5 group IDs you want to keep
+groups_to_keep = {
+    54,   # Group 1 ID
+    426,    # Group 2 ID
+    4855,   # Group 3 ID
+    4534,   # Group 4 ID
+    4670,
+4227    # Group 5 ID
+}
+
+def fetch_chats():
+    """Fetch all current chats."""
+    chats = []
+    last_date = None
+    chunk_size = 200
+    result = client(GetDialogsRequest(
+        offset_date=last_date,
+        offset_id=0,
+        offset_peer=InputPeerEmpty(),
+        limit=chunk_size,
+        hash=0
+    ))
+    chats.extend(result.chats)
+    return chats
+
+def clean_chats():
+    """Delete all chats not in groups_to_keep."""
+    chats = fetch_chats()
+    print(f"Found {len(chats)} chats.")
+
+    for chat in chats:
+        try:
+            if chat.id not in groups_to_keep:
+                try:
+                    client.delete_dialog(chat)
+                    print(f"Deleted: {getattr(chat, 'title', 'No title')} (ID: {chat.id})")
+                except FloodWaitError as e:
+                    print(f"FloodWaitError: Sleeping {e.seconds} seconds...")
+                    time.sleep(e.seconds + 5)  # wait slightly longer than required
+                    client.delete_dialog(chat)  # retry after waiting
+                time.sleep(1.5)  # short pause between deletions
+            else:
+                print(f"Kept: {getattr(chat, 'title', 'No title')} (ID: {chat.id})")
+        except Exception as e:
+            print(f"Skipped {chat}: {e}")
+            continue
+
+# Run multiple cycles to catch stragglers
+for cycle in range(7):
+    print(f"\n--- Cycle {cycle+1} ---")
+    clean_chats()
+    time.sleep(15)  # wait between cycles
